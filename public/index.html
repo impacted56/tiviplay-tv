@@ -18,6 +18,7 @@
       --accent: #3b82f6;
       --danger: #dc2626;
       --ok: #16a34a;
+      --warn: #d97706;
     }
     body.light {
       --bg: #f3f4f6;
@@ -65,10 +66,11 @@
     button { cursor: pointer; font-weight: 600; }
     button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
     button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+    button.warn { background: var(--warn); border-color: var(--warn); color: #fff; }
     .layout {
       flex: 1;
       display: grid;
-      grid-template-columns: 260px 1fr 360px;
+      grid-template-columns: 260px 1fr 390px;
       min-height: 0;
     }
     .sidebar {
@@ -88,11 +90,7 @@
       color: var(--muted);
       padding: 10px 10px 4px;
     }
-    .nav-divider {
-      height: 1px;
-      background: var(--border);
-      margin: 8px 4px;
-    }
+    .nav-divider { height: 1px; background: var(--border); margin: 8px 4px; }
     .nav-item {
       width: 100%;
       text-align: left;
@@ -118,17 +116,55 @@
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      padding: 12px 14px;
+      padding: 10px 12px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
       text-align: left;
       width: 100%;
     }
+    .channel-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .ch-logo {
+      width: 54px;
+      height: 38px;
+      object-fit: contain;
+      background: var(--surface-2);
+      border-radius: 6px;
+      padding: 3px;
+      flex-shrink: 0;
+    }
     .channel-title { font-weight: 700; font-size: 15px; }
     .channel-epg { font-size: 13px; color: var(--muted); margin-top: 3px; }
     .progress { height: 4px; background: var(--surface-2); border-radius: 4px; overflow: hidden; margin-top: 6px; width: 180px; }
     .progress > div { height: 100%; background: var(--accent); }
+
+    .vod-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .vod-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .vod-poster-wrap {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: var(--surface-2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .vod-poster { width: 100%; height: 100%; object-fit: cover; }
+    .vod-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .vod-plot { font-size: 12.5px; color: var(--muted); line-height: 1.4; max-height: 5.6em; overflow: hidden; }
+
     .preview-pane {
       background: var(--surface);
       border-left: 1px solid var(--border);
@@ -139,6 +175,24 @@
       overflow-y: auto;
     }
     video { width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 10px; }
+    .np-header { display: flex; gap: 10px; align-items: center; }
+    .np-thumb {
+      width: 58px;
+      height: 76px;
+      object-fit: cover;
+      border-radius: 8px;
+      background: var(--surface-2);
+      flex-shrink: 0;
+    }
+    .np-plot { font-size: 13px; color: var(--muted); line-height: 1.45; background: var(--surface-2); padding: 10px; border-radius: 8px; }
+    .player-alert {
+      font-size: 12.5px;
+      color: #fde68a;
+      background: rgba(217, 119, 6, 0.16);
+      border: 1px solid rgba(217, 119, 6, 0.45);
+      padding: 10px;
+      border-radius: 8px;
+    }
     .panel {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -176,7 +230,7 @@
   <header>
     <div class="brand">
       <span>TiviPlay</span>
-      <span class="badge" id="ui-version-badge">v1.0.0</span>
+      <span class="badge" id="ui-version-badge">v1.1.0</span>
       <span class="badge" id="status-badge">Prêt</span>
     </div>
     <div class="row-actions">
@@ -232,7 +286,7 @@
         </div>
 
         <div class="panel">
-          <h3>Affichage &amp; EPG</h3>
+          <h3>Affichage, Lecteur &amp; EPG</h3>
           <div class="row-actions">
             <button class="focusable" onclick="toggleTheme()">Thème : <span id="theme-label">Sombre</span></button>
             <button class="focusable" onclick="toggleEpgMode()">Priorité EPG : <span id="epg-mode-label">XMLTV FR</span></button>
@@ -243,6 +297,7 @@
               <option value="1">Décalage +1h</option>
               <option value="2">Décalage +2h</option>
             </select>
+            <label><input type="checkbox" id="auto-vlc-fallback" onchange="toggleAutoVlc(this.checked)" /> Repli auto VLC si erreur lecteur</label>
           </div>
         </div>
 
@@ -270,14 +325,20 @@
     <aside class="preview-pane">
       <div class="badge">APERÇU DIRECT / LECTEUR</div>
       <video id="player" controls playsinline></video>
-      <div id="now-playing">
-        <div class="channel-title" id="np-title">Aucune chaîne sélectionnée</div>
-        <div class="channel-epg" id="np-epg">Clique sur un programme pour lancer l'aperçu.</div>
+      <div id="player-alert" class="player-alert hidden"></div>
+      <div class="np-header">
+        <img id="np-thumb" class="np-thumb hidden" alt="" />
+        <div id="now-playing">
+          <div class="channel-title" id="np-title">Aucune chaîne sélectionnée</div>
+          <div class="channel-epg" id="np-epg">Clique sur un programme pour lancer l'aperçu.</div>
+        </div>
       </div>
+      <div id="np-plot" class="np-plot hidden"></div>
       <div class="row-actions">
         <button class="focusable" id="btn-fav" onclick="toggleFavoriteCurrent()">☆ Favori</button>
+        <button class="warn focusable hidden" id="btn-trailer" onclick="openTrailer()">Bande-annonce</button>
         <button class="focusable" id="btn-fullscreen" onclick="toggleFullscreen()">Plein écran</button>
-        <button class="focusable" id="btn-external" onclick="openExternalPlayer()">Lecteur externe</button>
+        <button class="primary focusable" id="btn-external" onclick="openExternalPlayer()">VLC / Externe</button>
       </div>
       <div id="vod-resume-box" class="hidden">
         <button class="primary focusable" id="btn-resume" onclick="resumeCurrentVod()">Reprendre</button>
@@ -290,12 +351,14 @@
     const DB_NAME = "tiviplay_media_db";
     const DB_STORE = "media";
     const AUTO_HIDE_PREFIXES = ["sp"];
+    const FALLBACK_LOGO = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='80'%3E%3Crect width='120' height='80' fill='%23222633'/%3E%3Ctext x='60' y='45' fill='%239ca3af' font-size='14' text-anchor='middle' font-family='sans-serif'%3ETiviPlay%3C/text%3E%3C/svg%3E";
 
     let hlsInstance = null;
-    let currentView = "live"; // search | watchlist | favorites | live | movies | series | settings
+    let currentView = "live";
     let selectedGroup = "__ALL__";
     let currentChannel = null;
     let currentVod = null;
+    let currentTrailerUrl = "";
     let confirmDeleteTimer = null;
     let pendingDeleteKey = null;
 
@@ -304,6 +367,7 @@
       epgMode: "custom",
       epgOffsetHours: 0,
       useProxy: false,
+      autoVlcFallback: false,
       source: { xtHost: "", xtUser: "", xtPass: "", m3uUrl: "", epgUrl: "" },
       hiddenGroups: ["sp"],
       deletedGroups: [],
@@ -344,6 +408,7 @@
         epgMode: state.epgMode,
         epgOffsetHours: state.epgOffsetHours,
         useProxy: state.useProxy,
+        autoVlcFallback: state.autoVlcFallback,
         source: state.source,
         hiddenGroups: state.hiddenGroups,
         deletedGroups: state.deletedGroups,
@@ -363,9 +428,7 @@
         const req = indexedDB.open(DB_NAME, 1);
         req.onupgradeneeded = () => {
           const db = req.result;
-          if (!db.objectStoreNames.contains(DB_STORE)) {
-            db.createObjectStore(DB_STORE);
-          }
+          if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE);
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
@@ -420,6 +483,10 @@
 
     function norm(str = "") {
       return String(str).trim().toLowerCase().replace(/\s+/g, " ");
+    }
+
+    function escapeHtml(str = "") {
+      return String(str).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
     }
 
     function classifyVodKind(item) {
@@ -505,6 +572,11 @@
       renderAll();
     }
 
+    function toggleAutoVlc(checked) {
+      state.autoVlcFallback = Boolean(checked);
+      savePrefs();
+    }
+
     function switchView(view) {
       currentView = view;
       selectedGroup = "__ALL__";
@@ -515,9 +587,7 @@
       document.getElementById("view-settings").classList.toggle("hidden", view !== "settings");
 
       renderAll();
-      if (view === "search") {
-        setTimeout(() => document.getElementById("search-input")?.focus(), 20);
-      }
+      if (view === "search") setTimeout(() => document.getElementById("search-input")?.focus(), 20);
     }
 
     function proxiedUrl(url) {
@@ -528,6 +598,14 @@
       return url;
     }
 
+    function extractAttr(line, names) {
+      for (const n of names) {
+        const m = line.match(new RegExp(`${n}="([^"]*)"`, "i"));
+        if (m && m[1]) return m[1].trim();
+      }
+      return "";
+    }
+
     function parseM3U(text) {
       const lines = text.split(/\r?\n/);
       const channels = [];
@@ -535,10 +613,15 @@
       let pending = null;
       for (const line of lines) {
         if (line.startsWith("#EXTINF:")) {
-          const group = (line.match(/group-title="([^"]*)"/i)?.[1] || "Sans groupe").trim();
-          const tvgId = (line.match(/tvg-id="([^"]*)"/i)?.[1] || "").trim();
+          const group = (extractAttr(line, ["group-title"]) || "Sans groupe").trim();
+          const tvgId = extractAttr(line, ["tvg-id"]);
+          const logo = extractAttr(line, ["tvg-logo", "logo"]);
+          const trailerAttr = extractAttr(line, ["tvg-trailer", "trailer", "data-trailer"]);
+          const plotAttr = extractAttr(line, ["tvg-plot", "plot", "tvg-description", "description", "summary"]);
+          const ytMatch = line.match(/https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=[^\s,"']+|youtu\.be\/[^\s,"']+)/i);
+          const trailer = trailerAttr || (ytMatch ? ytMatch[0] : "");
           const name = (line.split(",").pop() || "Chaîne").trim();
-          pending = { group, tvgId, name };
+          pending = { group, tvgId, logo, trailer, plot: plotAttr, name };
         } else if (line && !line.startsWith("#") && pending) {
           const url = line.trim();
           const gNorm = norm(pending.group);
@@ -548,6 +631,9 @@
               id: `vod|${gNorm}|${norm(pending.name)}|${url}`,
               group: pending.group,
               title: pending.name,
+              poster: pending.logo,
+              plot: pending.plot,
+              trailer: pending.trailer,
               kind: (gNorm.includes("série") || gNorm.includes("serie") || /\bs\d{1,2}\s*e\d{1,2}\b/i.test(pending.name)) ? "series" : "movie",
               url
             });
@@ -557,6 +643,7 @@
               id: `${gNorm}|${norm(pending.name)}|${url}`,
               group: pending.group,
               name: pending.name,
+              logo: pending.logo,
               tvgId: cleanId,
               epgKey: key,
               url
@@ -584,11 +671,12 @@
         const chId = (p.getAttribute("channel") || "").toLowerCase();
         const key = chMap[chId] || chId;
         const title = p.querySelector("title")?.textContent || "";
+        const desc = (p.querySelector("desc")?.textContent || "").trim();
         const start = parseXmltvDate(p.getAttribute("start")) + offsetMs;
         const stop = parseXmltvDate(p.getAttribute("stop")) + offsetMs;
         if (!key || !title) return;
         if (!map[key]) map[key] = [];
-        map[key].push({ title, start, stop });
+        map[key].push({ title, desc, start, stop });
       });
       const current = {};
       for (const [k, list] of Object.entries(map)) {
@@ -660,43 +748,115 @@
 
     async function loadDemoData() {
       state.channels = [
-        { id: "ch1", group: "FR| FRANCE SPORT", name: "FR| BEIN SPORTS 1 4K", epgKey: "bein sports 1", url: "" },
-        { id: "ch2", group: "FR| FRANCE SPORT", name: "FR| BEIN SPORTS 1 FHD", epgKey: "bein sports 1", url: "" },
-        { id: "ch3", group: "FR| FRANCE SPORT", name: "FR| BEIN SPORTS 1 HD", epgKey: "bein sports 1", url: "" },
-        { id: "ch4", group: "FR| FRANCE VIP RAW", name: "FR| FRANCE 5 HD", epgKey: "france 5", url: "" },
-        { id: "ch5", group: "SP| DEPORTES", name: "SP| BEIN SPORTS 1 FHD", epgKey: "bein sports 1", url: "" }
+        { id: "ch1", group: "FR| FRANCE SPORT", name: "FR| BEIN SPORTS 1 4K", logo: "", epgKey: "bein sports 1", url: "" },
+        { id: "ch2", group: "FR| FRANCE VIP RAW", name: "FR| FRANCE 5 HD", logo: "", epgKey: "france 5", url: "" },
+        { id: "ch3", group: "SP| DEPORTES", name: "SP| BEIN SPORTS 1 FHD", logo: "", epgKey: "bein sports 1", url: "" }
       ];
       state.epgPrograms = {
-        "bein sports 1": { title: "Football Ligue 1 : PSG - OM (DIRECT)", start: Date.now() - 3000000, stop: Date.now() + 2400000 },
-        "france 5": { title: "Documentaire : Planète Terre", start: Date.now() - 1500000, stop: Date.now() + 2000000 }
+        "bein sports 1": { title: "Football Ligue 1 : PSG - OM (DIRECT)", desc: "Match en direct depuis le Parc des Princes.", start: Date.now() - 3000000, stop: Date.now() + 2400000 },
+        "france 5": { title: "Documentaire : Planète Terre", desc: "Exploration des grands écosystèmes.", start: Date.now() - 1500000, stop: Date.now() + 2000000 }
       };
       state.vodItems = [
-        { id: "vod1", group: "FR| FILMS", title: "Interstellar (Démo)", kind: "movie", durationSec: 7200, url: "" },
-        { id: "vod2", group: "FR| SÉRIES", title: "Série Démo S01E02", kind: "series", durationSec: 2700, url: "" },
-        { id: "vod3", group: "SP| PELICULAS", title: "Pelicula SP", kind: "movie", durationSec: 5400, url: "" }
+        {
+          id: "vod1",
+          group: "FR| FILMS",
+          title: "Interstellar (Démo)",
+          kind: "movie",
+          poster: "",
+          plot: "Un groupe d'explorateurs franchit un trou de ver pour assurer l'avenir de l'humanité.",
+          trailer: "https://www.youtube.com/watch?v=zSWdZVtXT7E",
+          url: ""
+        },
+        {
+          id: "vod2",
+          group: "FR| SÉRIES",
+          title: "Série Démo S01E02",
+          kind: "series",
+          poster: "",
+          plot: "Épisode 2 : une nouvelle piste relance l'enquête.",
+          trailer: "",
+          url: ""
+        }
       ];
       await saveMediaToDb();
       switchView("live");
     }
 
+    function showPlayerAlert(msg, autoTriggeredVlc = false) {
+      const box = document.getElementById("player-alert");
+      box.classList.remove("hidden");
+      box.textContent = msg + (autoTriggeredVlc ? " — Ouverture automatique dans VLC..." : "");
+    }
+
+    function hidePlayerAlert() {
+      const box = document.getElementById("player-alert");
+      box.classList.add("hidden");
+      box.textContent = "";
+    }
+
     function playStream(url, title, epgText, channelObj = null, vodObj = null) {
       currentChannel = channelObj;
       currentVod = vodObj;
+      currentTrailerUrl = vodObj?.trailer || "";
+
+      hidePlayerAlert();
       document.getElementById("np-title").textContent = title;
       document.getElementById("np-epg").textContent = epgText || "";
 
+      const thumb = document.getElementById("np-thumb");
+      const mediaImg = vodObj?.poster || channelObj?.logo || "";
+      if (mediaImg) {
+        thumb.src = mediaImg;
+        thumb.onerror = () => { thumb.src = FALLBACK_LOGO; };
+        thumb.classList.remove("hidden");
+      } else {
+        thumb.classList.add("hidden");
+      }
+
+      const plotBox = document.getElementById("np-plot");
+      const plotText = vodObj?.plot || channelObj?.epgDesc || "";
+      if (plotText) {
+        plotBox.textContent = plotText;
+        plotBox.classList.remove("hidden");
+      } else {
+        plotBox.classList.add("hidden");
+      }
+
+      const trailerBtn = document.getElementById("btn-trailer");
+      trailerBtn.classList.toggle("hidden", !currentTrailerUrl);
+
       const video = document.getElementById("player");
       if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
+      video.onerror = null;
+
       if (!url) {
-        document.getElementById("np-epg").textContent = (epgText ? epgText + " — " : "") + "Mode démo (aucun flux URL)";
+        showPlayerAlert("Mode démo : aucun flux vidéo lié. Utilise VLC / Externe sur un vrai flux.");
+        updateFavButton();
         return;
       }
+
+      const isHttpsPage = location.protocol === "https:";
+      const isHttpStream = /^http:\/\//i.test(url);
+      if (isHttpsPage && isHttpStream) {
+        showPlayerAlert("Flux HTTP bloqué par le navigateur HTTPS (Mixed Content). Clique sur VLC / Externe.", state.autoVlcFallback);
+        if (state.autoVlcFallback) openExternalPlayer(true);
+        updateFavButton();
+        return;
+      }
+
+      const handlePlaybackError = () => {
+        showPlayerAlert("Lecture intégrée impossible (format TS, codec ou CORS). Utilise VLC / Externe.", state.autoVlcFallback);
+        if (state.autoVlcFallback) openExternalPlayer(true);
+      };
+
       if (url.includes(".m3u8") && window.Hls && Hls.isSupported()) {
         hlsInstance = new Hls();
         hlsInstance.loadSource(url);
         hlsInstance.attachMedia(video);
         hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
+        hlsInstance.on(Hls.Events.ERROR, (_, data) => { if (data?.fatal) handlePlaybackError(); });
       } else {
+        video.onerror = handlePlaybackError;
         video.src = url;
         video.play().catch(() => {});
       }
@@ -720,6 +880,11 @@
       updateFavButton();
     }
 
+    function openTrailer() {
+      if (!currentTrailerUrl) return;
+      window.open(currentTrailerUrl, "_blank", "noopener,noreferrer");
+    }
+
     function resumeCurrentVod() {
       if (!currentVod) return;
       const prog = state.watchProgress[currentVod.id];
@@ -731,11 +896,8 @@
     function toggleFavoriteCurrent() {
       if (!currentChannel) return;
       const id = currentChannel.id;
-      if (state.favorites.includes(id)) {
-        state.favorites = state.favorites.filter((x) => x !== id);
-      } else {
-        state.favorites.push(id);
-      }
+      if (state.favorites.includes(id)) state.favorites = state.favorites.filter((x) => x !== id);
+      else state.favorites.push(id);
       savePrefs();
       updateFavButton();
       renderAll();
@@ -752,9 +914,12 @@
       else v.requestFullscreen?.().catch(() => {});
     }
 
-    function openExternalPlayer() {
+    function openExternalPlayer(silent = false) {
       const url = currentChannel?.url || currentVod?.url;
-      if (!url) return alert("Aucun flux actif.");
+      if (!url) {
+        if (!silent) alert("Aucun flux actif.");
+        return;
+      }
       window.location.href = `intent:${url}#Intent;package=org.videolan.vlc;end`;
     }
 
@@ -826,15 +991,11 @@
     function renderLive() {
       const container = document.getElementById("view-live");
       let list = state.channels.filter((c) => !isGroupBlocked(c.group));
-      if (currentView === "favorites") {
-        list = list.filter((c) => state.favorites.includes(c.id));
-      }
-      if (selectedGroup !== "__ALL__") {
-        list = list.filter((c) => c.group === selectedGroup);
-      }
+      if (currentView === "favorites") list = list.filter((c) => state.favorites.includes(c.id));
+      if (selectedGroup !== "__ALL__") list = list.filter((c) => c.group === selectedGroup);
 
       if (!list.length) {
-        container.innerHTML = `<div class="panel"><p class="muted">Aucune chaîne visible. Va dans <b>Paramètres</b> pour charger une playlist/EPG ou clique sur <b>Démo</b>.</p></div>`;
+        container.innerHTML = `<div class="panel"><p class="muted">Aucune chaîne visible. Va dans <b>Paramètres</b> ou clique sur <b>Démo</b>.</p></div>`;
         return;
       }
 
@@ -843,17 +1004,21 @@
       list.slice(0, 250).forEach((ch) => {
         const prog = state.epgPrograms[ch.epgKey];
         const pct = prog && prog.stop > prog.start ? Math.min(100, Math.max(0, ((now - prog.start) / (prog.stop - prog.start)) * 100)) : 0;
+        const chWithDesc = { ...ch, epgDesc: prog?.desc || "" };
         const btn = document.createElement("button");
         btn.className = "channel-row focusable";
         btn.innerHTML = `
-          <div>
-            <div class="channel-title">${ch.name}</div>
-            <div class="channel-epg">${prog ? prog.title : "Programme indisponible"}</div>
-            <div class="progress"><div style="width:${pct}%"></div></div>
+          <div class="channel-left">
+            <img class="ch-logo" src="${escapeHtml(ch.logo || FALLBACK_LOGO)}" alt="" onerror="this.src='${FALLBACK_LOGO}'" />
+            <div>
+              <div class="channel-title">${escapeHtml(ch.name)}</div>
+              <div class="channel-epg">${escapeHtml(prog ? prog.title : "Programme indisponible")}</div>
+              <div class="progress"><div style="width:${pct}%"></div></div>
+            </div>
           </div>
           <span class="badge">${state.favorites.includes(ch.id) ? "★" : "DIRECT"}</span>
         `;
-        btn.onclick = () => playStream(ch.url, ch.name, prog ? prog.title : "Direct", ch, null);
+        btn.onclick = () => playStream(ch.url, ch.name, prog ? prog.title : "Direct", chWithDesc, null);
         container.appendChild(btn);
       });
     }
@@ -861,39 +1026,47 @@
     function renderVod() {
       const container = document.getElementById("view-vod");
       let list = state.vodItems.filter((v) => !isGroupBlocked(v.group));
-      if (currentView === "movies") {
-        list = list.filter((v) => classifyVodKind(v) === "movie");
-      } else if (currentView === "series") {
-        list = list.filter((v) => classifyVodKind(v) === "series");
-      } else if (currentView === "watchlist") {
-        list = list.filter((v) => state.watchlist.includes(v.id));
-      }
-      if (selectedGroup !== "__ALL__") {
-        list = list.filter((v) => v.group === selectedGroup);
-      }
+      if (currentView === "movies") list = list.filter((v) => classifyVodKind(v) === "movie");
+      else if (currentView === "series") list = list.filter((v) => classifyVodKind(v) === "series");
+      else if (currentView === "watchlist") list = list.filter((v) => state.watchlist.includes(v.id));
+      if (selectedGroup !== "__ALL__") list = list.filter((v) => v.group === selectedGroup);
 
       container.innerHTML = "";
       if (!list.length) {
         container.innerHTML = `<div class="panel"><p class="muted">Aucun élément dans cette vue.</p></div>`;
         return;
       }
-      list.slice(0, 250).forEach((v) => {
+
+      const grid = document.createElement("div");
+      grid.className = "vod-grid";
+
+      list.slice(0, 180).forEach((v) => {
         const inWatch = state.watchlist.includes(v.id);
         const prog = state.watchProgress[v.id];
-        const row = document.createElement("div");
-        row.className = "group-row";
-        row.innerHTML = `
-          <div>
-            <b>${v.title}</b> <span class="badge">${v.group}</span>
-            <div class="muted">${prog?.positionSec ? `En cours : ${Math.floor(prog.positionSec / 60)} min` : "Non commencé"}</div>
+        const card = document.createElement("div");
+        card.className = "vod-card";
+        card.innerHTML = `
+          <div class="vod-poster-wrap">
+            <img class="vod-poster" src="${escapeHtml(v.poster || FALLBACK_LOGO)}" alt="" onerror="this.src='${FALLBACK_LOGO}'" />
           </div>
-          <div class="row-actions">
-            <button class="primary focusable" onclick='playStream(${JSON.stringify(v.url)}, ${JSON.stringify(v.title)}, ${JSON.stringify(v.group)}, null, ${JSON.stringify(v)})'>Lire</button>
-            <button class="focusable" onclick="toggleWatchlist('${v.id}')">${inWatch ? "Retirer" : "+ À regarder"}</button>
+          <div class="vod-body">
+            <div>
+              <div class="channel-title">${escapeHtml(v.title)}</div>
+              <span class="badge">${escapeHtml(v.group)}</span>
+            </div>
+            <div class="vod-plot">${escapeHtml(v.plot || "Résumé non fourni dans la playlist.")}</div>
+            <div class="muted">${prog?.positionSec ? `En cours : ${Math.floor(prog.positionSec / 60)} min` : "Non commencé"}</div>
+            <div class="row-actions">
+              <button class="primary focusable" onclick='playStream(${JSON.stringify(v.url)}, ${JSON.stringify(v.title)}, ${JSON.stringify(v.group)}, null, ${JSON.stringify(v)})'>Lire</button>
+              ${v.trailer ? `<button class="warn focusable" onclick='window.open(${JSON.stringify(v.trailer)}, "_blank", "noopener,noreferrer")'>Bande-annonce</button>` : ""}
+              <button class="focusable" onclick="toggleWatchlist('${v.id}')">${inWatch ? "Retirer" : "+ À regarder"}</button>
+            </div>
           </div>
         `;
-        container.appendChild(row);
+        grid.appendChild(card);
       });
+
+      container.appendChild(grid);
     }
 
     function renderSearch() {
@@ -919,8 +1092,14 @@
         const prog = state.epgPrograms[ch.epgKey];
         const btn = document.createElement("button");
         btn.className = "channel-row focusable";
-        btn.innerHTML = `<div><div class="channel-title">${ch.name}</div><div class="channel-epg">${ch.group}</div></div><span class="badge">DIRECT</span>`;
-        btn.onclick = () => playStream(ch.url, ch.name, prog ? prog.title : "Direct", ch, null);
+        btn.innerHTML = `
+          <div class="channel-left">
+            <img class="ch-logo" src="${escapeHtml(ch.logo || FALLBACK_LOGO)}" alt="" onerror="this.src='${FALLBACK_LOGO}'" />
+            <div><div class="channel-title">${escapeHtml(ch.name)}</div><div class="channel-epg">${escapeHtml(ch.group)}</div></div>
+          </div>
+          <span class="badge">DIRECT</span>
+        `;
+        btn.onclick = () => playStream(ch.url, ch.name, prog ? prog.title : "Direct", { ...ch, epgDesc: prog?.desc || "" }, null);
         box.appendChild(btn);
       });
 
@@ -929,8 +1108,14 @@
         const row = document.createElement("div");
         row.className = "group-row";
         row.innerHTML = `
-          <div><b>${v.title}</b> <span class="badge">${kind === "series" ? "SÉRIE" : "FILM"}</span></div>
-          <button class="primary focusable" onclick='playStream(${JSON.stringify(v.url)}, ${JSON.stringify(v.title)}, ${JSON.stringify(v.group)}, null, ${JSON.stringify(v)})'>Lire</button>
+          <div class="channel-left">
+            <img class="ch-logo" src="${escapeHtml(v.poster || FALLBACK_LOGO)}" alt="" onerror="this.src='${FALLBACK_LOGO}'" />
+            <div><b>${escapeHtml(v.title)}</b> <span class="badge">${kind === "series" ? "SÉRIE" : "FILM"}</span></div>
+          </div>
+          <div class="row-actions">
+            <button class="primary focusable" onclick='playStream(${JSON.stringify(v.url)}, ${JSON.stringify(v.title)}, ${JSON.stringify(v.group)}, null, ${JSON.stringify(v)})'>Lire</button>
+            ${v.trailer ? `<button class="warn focusable" onclick='window.open(${JSON.stringify(v.trailer)}, "_blank", "noopener,noreferrer")'>Bande-annonce</button>` : ""}
+          </div>
         `;
         box.appendChild(row);
       });
@@ -946,6 +1131,7 @@
     function renderSettings() {
       document.getElementById("epg-mode-label").textContent = state.epgMode === "custom" ? "XMLTV FR" : "Playlist";
       document.getElementById("epg-offset").value = String(state.epgOffsetHours || 0);
+      document.getElementById("auto-vlc-fallback").checked = Boolean(state.autoVlcFallback);
 
       const allGroups = Array.from(new Set([
         ...state.channels.map((c) => c.group),
@@ -960,7 +1146,7 @@
         const row = document.createElement("div");
         row.className = "group-row";
         row.innerHTML = `
-          <span>${hidden ? "🚫 " : ""}${g}</span>
+          <span>${hidden ? "🚫 " : ""}${escapeHtml(g)}</span>
           <div class="row-actions">
             <button class="focusable" onclick="hideGroup('${g.replace(/'/g, "\\'")}')">${hidden ? "Afficher" : "Masquer"}</button>
             <button class="danger focusable" onclick="deleteGroup('${g.replace(/'/g, "\\'")}')">${pendingDeleteKey === k ? "Confirmer ?" : "Supprimer"}</button>
@@ -977,7 +1163,7 @@
         state.deletedGroups.forEach((gk) => {
           const row = document.createElement("div");
           row.className = "group-row";
-          row.innerHTML = `<span>${gk}</span><button class="primary focusable" onclick="restoreGroup('${gk}')">Restaurer</button>`;
+          row.innerHTML = `<span>${escapeHtml(gk)}</span><button class="primary focusable" onclick="restoreGroup('${gk}')">Restaurer</button>`;
           delEl.appendChild(row);
         });
       }
@@ -988,6 +1174,7 @@
         theme: state.theme,
         epgMode: state.epgMode,
         epgOffsetHours: state.epgOffsetHours,
+        autoVlcFallback: state.autoVlcFallback,
         hiddenGroups: state.hiddenGroups,
         deletedGroups: state.deletedGroups,
         favorites: state.favorites,
@@ -1019,7 +1206,7 @@
       try {
         const res = await fetch("version.json?t=" + Date.now());
         const v = await res.json();
-        document.getElementById("ui-version-badge").textContent = "v" + (v.uiVersion || "1.0.0");
+        document.getElementById("ui-version-badge").textContent = "v" + (v.uiVersion || "1.1.0");
         document.getElementById("update-info").textContent = `Version distante : UI v${v.uiVersion} / APK v${v.apkVersion}`;
       } catch {}
     }
@@ -1030,6 +1217,7 @@
     document.getElementById("m3u-url").value = state.source.m3uUrl || "";
     document.getElementById("epg-url").value = state.source.epgUrl || "";
     document.getElementById("use-proxy").checked = Boolean(state.useProxy);
+    document.getElementById("auto-vlc-fallback").checked = Boolean(state.autoVlcFallback);
 
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
     checkVersion();
