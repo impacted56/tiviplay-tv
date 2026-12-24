@@ -1,1 +1,12 @@
-
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "dev.workers.impacted56.tiviplay_tv.twa",
+      "sha256_cert_fingerprints": [
+        "C6:84:F3:51:B7:60:C7:ED:D3:BE:F9:E6:E2:88:BE:BF:2B:22:76:B5:7C:8A:50:BE:35:91:8C:94:D5:0C:CD:18"
+      ]
+    }
+  }
+]
