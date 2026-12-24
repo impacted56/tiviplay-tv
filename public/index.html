@@ -180,7 +180,6 @@
       <span class="badge" id="status-badge">Prêt</span>
     </div>
     <div class="row-actions">
-      <button class="focusable" onclick="switchView('live')">Chaînes (Direct)</button>
       <button class="focusable" onclick="loadDemoData()">Démo</button>
     </div>
   </header>
@@ -290,7 +289,7 @@
     const STORAGE_KEY = "tiviplay_state_v1";
     const AUTO_HIDE_PREFIXES = ["sp"];
     let hlsInstance = null;
-    let currentView = "live"; // search | watchlist | favorites | movies | series | live | settings
+    let currentView = "live"; // search | watchlist | favorites | live | movies | series | settings
     let selectedGroup = "__ALL__";
     let currentChannel = null;
     let currentVod = null;
@@ -695,6 +694,7 @@
         { id: "search", label: "Recherche" },
         { id: "watchlist", label: "À regarder" },
         { id: "favorites", label: "Favoris" },
+        { id: "live", label: "Chaînes" },
         { id: "movies", label: "Films" },
         { id: "series", label: "Séries" },
         { id: "settings", label: "Paramètres" }
