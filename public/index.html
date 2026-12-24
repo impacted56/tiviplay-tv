@@ -54,7 +54,6 @@
     }
     .brand { font-weight: 700; font-size: 18px; display: flex; align-items: center; gap: 10px; }
     .badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); }
-    .top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     button, select, input {
       background: var(--surface-2);
       color: var(--text);
@@ -69,7 +68,7 @@
     .layout {
       flex: 1;
       display: grid;
-      grid-template-columns: 240px 1fr 360px;
+      grid-template-columns: 260px 1fr 360px;
       min-height: 0;
     }
     .sidebar {
@@ -81,6 +80,19 @@
       flex-direction: column;
       gap: 4px;
     }
+    .nav-section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      padding: 10px 10px 4px;
+    }
+    .nav-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 8px 4px;
+    }
     .nav-item {
       width: 100%;
       text-align: left;
@@ -88,6 +100,10 @@
       border: 1px solid transparent;
       padding: 10px 12px;
       border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
     }
     .nav-item.active { background: var(--accent); color: #fff; }
     .main {
@@ -95,7 +111,7 @@
       padding: 14px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
     }
     .channel-row {
       display: flex;
@@ -138,14 +154,16 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 8px 10px;
+      padding: 10px 12px;
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 10px;
       flex-wrap: wrap;
     }
-    .row-actions { display: flex; gap: 6px; }
+    .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .muted { color: var(--muted); font-size: 13px; }
     .hidden { display: none !important; }
+    .search-bar { width: 100%; padding: 12px 14px; font-size: 15px; }
     @media (max-width: 960px) {
       body { overflow: auto; height: auto; }
       .layout { grid-template-columns: 1fr; }
@@ -161,13 +179,9 @@
       <span class="badge" id="ui-version-badge">v1.0.0</span>
       <span class="badge" id="status-badge">Prêt</span>
     </div>
-    <div class="top-actions">
-      <button class="focusable" data-view="live" onclick="switchView('live')">Direct</button>
-      <button class="focusable" data-view="favorites" onclick="switchView('favorites')">Favoris</button>
-      <button class="focusable" data-view="vod" onclick="switchView('vod')">Films &amp; Séries</button>
-      <button class="focusable" data-view="watchlist" onclick="switchView('watchlist')">À regarder</button>
-      <button class="focusable" data-view="source" onclick="switchView('source')">Playlist / EPG</button>
-      <button class="focusable" data-view="settings" onclick="switchView('settings')">Paramètres</button>
+    <div class="row-actions">
+      <button class="focusable" onclick="switchView('live')">Chaînes (Direct)</button>
+      <button class="focusable" onclick="loadDemoData()">Démo</button>
     </div>
   </header>
 
@@ -175,61 +189,74 @@
     <aside class="sidebar" id="sidebar"></aside>
 
     <main class="main">
-      <!-- Vue Direct / Favoris -->
-      <section id="view-live"></section>
-
-      <!-- Vue Films & Séries / À regarder -->
-      <section id="view-vod" class="hidden"></section>
-
-      <!-- Vue Playlist & XMLTV FR -->
-      <section id="view-source" class="panel hidden">
-        <h2>Source Playlist &amp; EPG XMLTV FR</h2>
-        <div class="grid-2">
-          <div class="panel">
-            <h3>Xtream Codes</h3>
-            <input id="xt-host" placeholder="http://serveur:8080" />
-            <input id="xt-user" placeholder="Nom d'utilisateur" />
-            <input id="xt-pass" type="password" placeholder="Mot de passe" />
-          </div>
-          <div class="panel">
-            <h3>Playlist M3U (URL ou fichier)</h3>
-            <input id="m3u-url" placeholder="https://.../playlist.m3u" />
-            <input id="m3u-file" type="file" accept=".m3u,.m3u8,.txt" />
-          </div>
-        </div>
-        <div class="panel">
-          <h3>EPG XMLTV FR (prioritaire)</h3>
-          <input id="epg-url" placeholder="https://.../xmltv-fr.xml" />
-          <label><input type="checkbox" id="use-proxy" checked /> Utiliser le proxy Cloudflare (/api/proxy) si besoin</label>
-        </div>
-        <div class="row-actions">
-          <button class="primary focusable" onclick="saveAndSyncSource()">Enregistrer et synchroniser</button>
-          <button class="focusable" onclick="loadDemoData()">Charger une démo (sans playlist)</button>
-        </div>
+      <!-- Vue Recherche -->
+      <section id="view-search" class="panel hidden">
+        <h2>Recherche</h2>
+        <input id="search-input" class="search-bar" placeholder="Rechercher une chaîne, un film ou une série..." oninput="renderSearch()" />
+        <div id="search-results" style="display:flex;flex-direction:column;gap:8px;"></div>
       </section>
 
-      <!-- Vue Paramètres -->
+      <!-- Vue Chaînes (Direct) / Favoris -->
+      <section id="view-live"></section>
+
+      <!-- Vue Films / Séries / À regarder -->
+      <section id="view-vod" class="hidden"></section>
+
+      <!-- Vue Paramètres (inclut Playlist & EPG XMLTV FR) -->
       <section id="view-settings" class="panel hidden">
         <h2>Paramètres</h2>
-        <div class="row-actions">
-          <button class="focusable" onclick="toggleTheme()">Thème : <span id="theme-label">Sombre</span></button>
-          <button class="focusable" onclick="toggleEpgMode()">Priorité EPG : <span id="epg-mode-label">XMLTV FR</span></button>
-          <select id="epg-offset" onchange="setEpgOffset(this.value)">
-            <option value="-2">Décalage -2h</option>
-            <option value="-1">Décalage -1h</option>
-            <option value="0" selected>Décalage 0h</option>
-            <option value="1">Décalage +1h</option>
-            <option value="2">Décalage +2h</option>
-          </select>
+
+        <div class="panel">
+          <h3>Source Playlist &amp; EPG XMLTV FR</h3>
+          <div class="grid-2">
+            <div class="panel">
+              <h4>Xtream Codes</h4>
+              <input id="xt-host" placeholder="http://serveur:8080" />
+              <input id="xt-user" placeholder="Nom d'utilisateur" />
+              <input id="xt-pass" type="password" placeholder="Mot de passe" />
+            </div>
+            <div class="panel">
+              <h4>Playlist M3U (URL ou fichier)</h4>
+              <input id="m3u-url" placeholder="https://.../playlist.m3u" />
+              <input id="m3u-file" type="file" accept=".m3u,.m3u8,.txt" />
+            </div>
+          </div>
+          <div class="panel">
+            <h4>EPG XMLTV FR (prioritaire)</h4>
+            <input id="epg-url" placeholder="https://.../xmltv-fr.xml" />
+            <label><input type="checkbox" id="use-proxy" checked /> Utiliser le proxy Cloudflare (/api/proxy) si besoin</label>
+          </div>
+          <div class="row-actions">
+            <button class="primary focusable" onclick="saveAndSyncSource()">Enregistrer et synchroniser</button>
+            <button class="focusable" onclick="loadDemoData()">Charger une démo (sans playlist)</button>
+          </div>
         </div>
+
+        <div class="panel">
+          <h3>Affichage &amp; EPG</h3>
+          <div class="row-actions">
+            <button class="focusable" onclick="toggleTheme()">Thème : <span id="theme-label">Sombre</span></button>
+            <button class="focusable" onclick="toggleEpgMode()">Priorité EPG : <span id="epg-mode-label">XMLTV FR</span></button>
+            <select id="epg-offset" onchange="setEpgOffset(this.value)">
+              <option value="-2">Décalage -2h</option>
+              <option value="-1">Décalage -1h</option>
+              <option value="0" selected>Décalage 0h</option>
+              <option value="1">Décalage +1h</option>
+              <option value="2">Décalage +2h</option>
+            </select>
+          </div>
+        </div>
+
         <div class="panel">
           <h3>Groupes (Masquer / Supprimer — persistant aux mises à jour)</h3>
           <div id="groups-settings-list"></div>
         </div>
+
         <div class="panel" id="deleted-panel">
           <h3>Groupes supprimés (bouton Restaurer isolé)</h3>
           <div id="deleted-groups-list"></div>
         </div>
+
         <div class="panel">
           <h3>Sauvegarde / Réinitialisation</h3>
           <div class="row-actions">
@@ -263,7 +290,7 @@
     const STORAGE_KEY = "tiviplay_state_v1";
     const AUTO_HIDE_PREFIXES = ["sp"];
     let hlsInstance = null;
-    let currentView = "live";
+    let currentView = "live"; // search | watchlist | favorites | movies | series | live | settings
     let selectedGroup = "__ALL__";
     let currentChannel = null;
     let currentVod = null;
@@ -313,6 +340,14 @@
 
     function norm(str = "") {
       return String(str).trim().toLowerCase().replace(/\s+/g, " ");
+    }
+
+    function classifyVodKind(item) {
+      if (item.kind === "series" || item.kind === "movie") return item.kind;
+      const g = norm(item.group || "");
+      const t = norm(item.title || "");
+      if (g.includes("série") || g.includes("serie") || /\bs\d{1,2}\s*e\d{1,2}\b/i.test(t)) return "series";
+      return "movie";
     }
 
     function buildEpgKey(rawName = "", tvgId = "") {
@@ -374,7 +409,8 @@
 
     function applyTheme() {
       document.body.classList.toggle("light", state.theme === "light");
-      document.getElementById("theme-label").textContent = state.theme === "light" ? "Clair" : "Sombre";
+      const el = document.getElementById("theme-label");
+      if (el) el.textContent = state.theme === "light" ? "Clair" : "Sombre";
     }
 
     function toggleEpgMode() {
@@ -391,13 +427,17 @@
 
     function switchView(view) {
       currentView = view;
-      for (const id of ["view-live", "view-vod", "view-source", "view-settings"]) {
-        document.getElementById(id).classList.toggle("hidden", id !== `view-${view}` && !(view === "favorites" && id === "view-live") && !(view === "watchlist" && id === "view-vod"));
-      }
-      document.querySelectorAll("header .top-actions button").forEach((b) => {
-        b.classList.toggle("active", b.dataset.view === view);
-      });
+      selectedGroup = "__ALL__";
+
+      document.getElementById("view-search").classList.toggle("hidden", view !== "search");
+      document.getElementById("view-live").classList.toggle("hidden", !(view === "live" || view === "favorites"));
+      document.getElementById("view-vod").classList.toggle("hidden", !(view === "movies" || view === "series" || view === "watchlist"));
+      document.getElementById("view-settings").classList.toggle("hidden", view !== "settings");
+
       renderAll();
+      if (view === "search") {
+        setTimeout(() => document.getElementById("search-input")?.focus(), 20);
+      }
     }
 
     function proxiedUrl(url) {
@@ -411,6 +451,7 @@
     function parseM3U(text) {
       const lines = text.split(/\r?\n/);
       const channels = [];
+      const vodItems = [];
       let pending = null;
       for (const line of lines) {
         if (line.startsWith("#EXTINF:")) {
@@ -419,19 +460,33 @@
           const name = (line.split(",").pop() || "Chaîne").trim();
           pending = { group, tvgId, name };
         } else if (line && !line.startsWith("#") && pending) {
-          const { cleanId, key } = buildEpgKey(pending.name, pending.tvgId);
-          channels.push({
-            id: `${norm(pending.group)}|${norm(pending.name)}|${line.trim()}`,
-            group: pending.group,
-            name: pending.name,
-            tvgId: cleanId,
-            epgKey: key,
-            url: line.trim()
-          });
+          const url = line.trim();
+          const gNorm = norm(pending.group);
+          const isVod = gNorm.includes("film") || gNorm.includes("vod") || gNorm.includes("série") || gNorm.includes("serie") || /\.(mkv|mp4|avi)$/i.test(url);
+          if (isVod) {
+            const item = {
+              id: `vod|${gNorm}|${norm(pending.name)}|${url}`,
+              group: pending.group,
+              title: pending.name,
+              kind: (gNorm.includes("série") || gNorm.includes("serie") || /\bs\d{1,2}\s*e\d{1,2}\b/i.test(pending.name)) ? "series" : "movie",
+              url
+            };
+            vodItems.push(item);
+          } else {
+            const { cleanId, key } = buildEpgKey(pending.name, pending.tvgId);
+            channels.push({
+              id: `${gNorm}|${norm(pending.name)}|${url}`,
+              group: pending.group,
+              name: pending.name,
+              tvgId: cleanId,
+              epgKey: key,
+              url
+            });
+          }
           pending = null;
         }
       }
-      return channels;
+      return { channels, vodItems };
     }
 
     function parseXmltv(xmlText) {
@@ -456,7 +511,6 @@
         if (!map[key]) map[key] = [];
         map[key].push({ title, start, stop });
       });
-      // Garde le programme en cours par clé
       const current = {};
       for (const [k, list] of Object.entries(map)) {
         const live = list.find((x) => x.start <= now && now <= x.stop) || list[0];
@@ -498,7 +552,11 @@
           const res = await fetch(proxiedUrl(url));
           m3uText = await res.text();
         }
-        if (m3uText) state.channels = parseM3U(m3uText);
+        if (m3uText) {
+          const parsed = parseM3U(m3uText);
+          state.channels = parsed.channels;
+          state.vodItems = parsed.vodItems;
+        }
 
         const epgUrl = state.epgMode === "custom" && state.source.epgUrl ? state.source.epgUrl : "";
         if (epgUrl) {
@@ -527,9 +585,9 @@
         "france 5": { title: "Documentaire : Planète Terre", start: Date.now() - 1500000, stop: Date.now() + 2000000 }
       };
       state.vodItems = [
-        { id: "vod1", group: "FR| FILMS", title: "Interstellar (Démo)", durationSec: 7200, url: "" },
-        { id: "vod2", group: "FR| SÉRIES", title: "Série Démo S01E02", durationSec: 2700, url: "" },
-        { id: "vod3", group: "SP| PELICULAS", title: "Pelicula SP", durationSec: 5400, url: "" }
+        { id: "vod1", group: "FR| FILMS", title: "Interstellar (Démo)", kind: "movie", durationSec: 7200, url: "" },
+        { id: "vod2", group: "FR| SÉRIES", title: "Série Démo S01E02", kind: "series", durationSec: 2700, url: "" },
+        { id: "vod3", group: "SP| PELICULAS", title: "Pelicula SP", kind: "movie", durationSec: 5400, url: "" }
       ];
       saveState();
       switchView("live");
@@ -614,23 +672,68 @@
       window.location.href = `intent:${url}#Intent;package=org.videolan.vlc;end`;
     }
 
+    function getGroupsForCurrentView() {
+      if (currentView === "live" || currentView === "favorites") {
+        const base = currentView === "favorites"
+          ? state.channels.filter((c) => state.favorites.includes(c.id))
+          : state.channels;
+        return Array.from(new Set(base.map((c) => c.group).filter((g) => !isGroupBlocked(g))));
+      }
+      if (currentView === "movies" || currentView === "series" || currentView === "watchlist") {
+        const base = state.vodItems.filter((v) => !isGroupBlocked(v.group));
+        const filtered = currentView === "watchlist"
+          ? base.filter((v) => state.watchlist.includes(v.id))
+          : base.filter((v) => classifyVodKind(v) === (currentView === "movies" ? "movie" : "series"));
+        return Array.from(new Set(filtered.map((v) => v.group)));
+      }
+      return [];
+    }
+
     function renderSidebar() {
       const sb = document.getElementById("sidebar");
-      const groups = Array.from(new Set(state.channels.map((c) => c.group).filter((g) => !isGroupBlocked(g))));
-      sb.innerHTML = "";
-      const allBtn = document.createElement("button");
-      allBtn.className = `nav-item focusable ${selectedGroup === "__ALL__" ? "active" : ""}`;
-      allBtn.textContent = "Tous les groupes";
-      allBtn.onclick = () => { selectedGroup = "__ALL__"; renderLive(); };
-      sb.appendChild(allBtn);
+      const menuItems = [
+        { id: "search", label: "Recherche" },
+        { id: "watchlist", label: "À regarder" },
+        { id: "favorites", label: "Favoris" },
+        { id: "movies", label: "Films" },
+        { id: "series", label: "Séries" },
+        { id: "settings", label: "Paramètres" }
+      ];
 
-      groups.forEach((g) => {
+      sb.innerHTML = "";
+      menuItems.forEach((m) => {
         const b = document.createElement("button");
-        b.className = `nav-item focusable ${selectedGroup === g ? "active" : ""}`;
-        b.textContent = g;
-        b.onclick = () => { selectedGroup = g; renderLive(); };
+        b.className = `nav-item focusable ${currentView === m.id ? "active" : ""}`;
+        b.textContent = m.label;
+        b.onclick = () => switchView(m.id);
         sb.appendChild(b);
       });
+
+      const groups = getGroupsForCurrentView();
+      if (groups.length || currentView === "live" || currentView === "movies" || currentView === "series") {
+        const divider = document.createElement("div");
+        divider.className = "nav-divider";
+        sb.appendChild(divider);
+
+        const title = document.createElement("div");
+        title.className = "nav-section-title";
+        title.textContent = "Groupes";
+        sb.appendChild(title);
+
+        const allBtn = document.createElement("button");
+        allBtn.className = `nav-item focusable ${selectedGroup === "__ALL__" ? "active" : ""}`;
+        allBtn.textContent = "Toutes";
+        allBtn.onclick = () => { selectedGroup = "__ALL__"; renderAll(); };
+        sb.appendChild(allBtn);
+
+        groups.forEach((g) => {
+          const b = document.createElement("button");
+          b.className = `nav-item focusable ${selectedGroup === g ? "active" : ""}`;
+          b.textContent = g;
+          b.onclick = () => { selectedGroup = g; renderAll(); };
+          sb.appendChild(b);
+        });
+      }
     }
 
     function renderLive() {
@@ -638,12 +741,13 @@
       let list = state.channels.filter((c) => !isGroupBlocked(c.group));
       if (currentView === "favorites") {
         list = list.filter((c) => state.favorites.includes(c.id));
-      } else if (selectedGroup !== "__ALL__") {
+      }
+      if (selectedGroup !== "__ALL__") {
         list = list.filter((c) => c.group === selectedGroup);
       }
 
       if (!list.length) {
-        container.innerHTML = `<div class="panel"><p class="muted">Aucune chaîne visible. Va dans <b>Playlist / EPG</b> ou charge la démo.</p></div>`;
+        container.innerHTML = `<div class="panel"><p class="muted">Aucune chaîne visible. Va dans <b>Paramètres</b> pour charger une playlist/EPG ou clique sur <b>Démo</b>.</p></div>`;
         return;
       }
 
@@ -670,12 +774,20 @@
     function renderVod() {
       const container = document.getElementById("view-vod");
       let list = state.vodItems.filter((v) => !isGroupBlocked(v.group));
-      if (currentView === "watchlist") {
+      if (currentView === "movies") {
+        list = list.filter((v) => classifyVodKind(v) === "movie");
+      } else if (currentView === "series") {
+        list = list.filter((v) => classifyVodKind(v) === "series");
+      } else if (currentView === "watchlist") {
         list = list.filter((v) => state.watchlist.includes(v.id));
       }
+      if (selectedGroup !== "__ALL__") {
+        list = list.filter((v) => v.group === selectedGroup);
+      }
+
       container.innerHTML = "";
       if (!list.length) {
-        container.innerHTML = `<div class="panel"><p class="muted">Aucun film/série dans cette vue.</p></div>`;
+        container.innerHTML = `<div class="panel"><p class="muted">Aucun élément dans cette vue.</p></div>`;
         return;
       }
       list.forEach((v) => {
@@ -694,6 +806,46 @@
           </div>
         `;
         container.appendChild(row);
+      });
+    }
+
+    function renderSearch() {
+      const q = norm(document.getElementById("search-input")?.value || "");
+      const box = document.getElementById("search-results");
+      if (!box) return;
+
+      const chMatches = state.channels
+        .filter((c) => !isGroupBlocked(c.group) && (!q || norm(c.name).includes(q) || norm(c.group).includes(q)))
+        .slice(0, 30);
+
+      const vodMatches = state.vodItems
+        .filter((v) => !isGroupBlocked(v.group) && (!q || norm(v.title).includes(q) || norm(v.group).includes(q)))
+        .slice(0, 30);
+
+      box.innerHTML = "";
+      if (!chMatches.length && !vodMatches.length) {
+        box.innerHTML = `<p class="muted">Aucun résultat.</p>`;
+        return;
+      }
+
+      chMatches.forEach((ch) => {
+        const prog = state.epgPrograms[ch.epgKey];
+        const btn = document.createElement("button");
+        btn.className = "channel-row focusable";
+        btn.innerHTML = `<div><div class="channel-title">${ch.name}</div><div class="channel-epg">${ch.group}</div></div><span class="badge">DIRECT</span>`;
+        btn.onclick = () => playStream(ch.url, ch.name, prog ? prog.title : "Direct", ch, null);
+        box.appendChild(btn);
+      });
+
+      vodMatches.forEach((v) => {
+        const kind = classifyVodKind(v);
+        const row = document.createElement("div");
+        row.className = "group-row";
+        row.innerHTML = `
+          <div><b>${v.title}</b> <span class="badge">${kind === "series" ? "SÉRIE" : "FILM"}</span></div>
+          <button class="primary focusable" onclick='playStream(${JSON.stringify(v.url)}, ${JSON.stringify(v.title)}, ${JSON.stringify(v.group)}, null, ${JSON.stringify(v)})'>Lire</button>
+        `;
+        box.appendChild(row);
       });
     }
 
@@ -769,8 +921,9 @@
     function renderAll() {
       applyTheme();
       renderSidebar();
+      if (currentView === "search") renderSearch();
       if (currentView === "live" || currentView === "favorites") renderLive();
-      if (currentView === "vod" || currentView === "watchlist") renderVod();
+      if (currentView === "movies" || currentView === "series" || currentView === "watchlist") renderVod();
       if (currentView === "settings") renderSettings();
     }
 
@@ -783,7 +936,6 @@
       } catch {}
     }
 
-    // Remplit les champs source
     document.getElementById("xt-host").value = state.source.xtHost || "";
     document.getElementById("xt-user").value = state.source.xtUser || "";
     document.getElementById("xt-pass").value = state.source.xtPass || "";
