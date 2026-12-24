@@ -230,7 +230,7 @@
   <header>
     <div class="brand">
       <span>TiviPlay</span>
-      <span class="badge" id="ui-version-badge">v1.1.0</span>
+      <span class="badge" id="ui-version-badge">v1.1.1</span>
       <span class="badge" id="status-badge">Prêt</span>
     </div>
     <div class="row-actions">
@@ -339,6 +339,7 @@
         <button class="warn focusable hidden" id="btn-trailer" onclick="openTrailer()">Bande-annonce</button>
         <button class="focusable" id="btn-fullscreen" onclick="toggleFullscreen()">Plein écran</button>
         <button class="primary focusable" id="btn-external" onclick="openExternalPlayer()">VLC / Externe</button>
+        <button class="focusable" id="btn-copy" onclick="copyCurrentUrl()">Copier le lien</button>
       </div>
       <div id="vod-resume-box" class="hidden">
         <button class="primary focusable" id="btn-resume" onclick="resumeCurrentVod()">Reprendre</button>
@@ -920,7 +921,45 @@
         if (!silent) alert("Aucun flux actif.");
         return;
       }
-      window.location.href = `intent:${url}#Intent;package=org.videolan.vlc;end`;
+
+      const ua = navigator.userAgent || "";
+      const isAndroid = /Android/i.test(ua);
+      const isIOS = /iPhone|iPad|iPod/i.test(ua);
+
+      if (isAndroid) {
+        window.location.href = `intent:${url}#Intent;package=org.videolan.vlc;type=video/*;end`;
+        setTimeout(() => {
+          if (!document.hidden) {
+            window.location.href = `vlc://${url.replace(/^https?:\/\//i, "")}`;
+          }
+        }, 900);
+        return;
+      }
+
+      if (isIOS) {
+        window.location.href = `vlc-x-callback://x-callback-url/stream?url=${encodeURIComponent(url)}`;
+        return;
+      }
+
+      const title = (currentChannel?.name || currentVod?.title || "flux").replace(/[\\/:*?"<>|]/g, "_");
+      const m3u = `#EXTM3U\n#EXTINF:-1,${title}\n${url}\n`;
+      const blob = new Blob([m3u], { type: "audio/x-mpegurl;charset=utf-8" });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = `${title}.m3u`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+    }
+
+    function copyCurrentUrl() {
+      const url = currentChannel?.url || currentVod?.url;
+      if (!url) return alert("Aucun flux actif.");
+      navigator.clipboard?.writeText(url)
+        .then(() => alert("Lien copié !"))
+        .catch(() => prompt("Copie le lien :", url));
     }
 
     function getGroupsForCurrentView() {
@@ -1206,7 +1245,7 @@
       try {
         const res = await fetch("version.json?t=" + Date.now());
         const v = await res.json();
-        document.getElementById("ui-version-badge").textContent = "v" + (v.uiVersion || "1.1.0");
+        document.getElementById("ui-version-badge").textContent = "v" + (v.uiVersion || "1.1.1");
         document.getElementById("update-info").textContent = `Version distante : UI v${v.uiVersion} / APK v${v.apkVersion}`;
       } catch {}
     }
