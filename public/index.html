@@ -223,7 +223,7 @@
           <div class="panel">
             <h4>EPG XMLTV FR (prioritaire)</h4>
             <input id="epg-url" placeholder="https://.../xmltv-fr.xml" />
-            <label><input type="checkbox" id="use-proxy" checked /> Utiliser le proxy Cloudflare (/api/proxy) si besoin</label>
+            <label><input type="checkbox" id="use-proxy" /> Utiliser le proxy Cloudflare (/api/proxy) si besoin</label>
           </div>
           <div class="row-actions">
             <button class="primary focusable" onclick="saveAndSyncSource()">Enregistrer et synchroniser</button>
@@ -287,7 +287,10 @@
 
   <script>
     const STORAGE_KEY = "tiviplay_state_v1";
+    const DB_NAME = "tiviplay_media_db";
+    const DB_STORE = "media";
     const AUTO_HIDE_PREFIXES = ["sp"];
+
     let hlsInstance = null;
     let currentView = "live"; // search | watchlist | favorites | live | movies | series | settings
     let selectedGroup = "__ALL__";
@@ -296,28 +299,30 @@
     let confirmDeleteTimer = null;
     let pendingDeleteKey = null;
 
-    const defaultState = () => ({
+    const defaultPrefs = () => ({
       theme: "dark",
       epgMode: "custom",
       epgOffsetHours: 0,
-      useProxy: true,
+      useProxy: false,
       source: { xtHost: "", xtUser: "", xtPass: "", m3uUrl: "", epgUrl: "" },
       hiddenGroups: ["sp"],
       deletedGroups: [],
       favorites: [],
       watchlist: [],
-      watchProgress: {},
+      watchProgress: {}
+    });
+
+    const state = {
+      ...loadPrefs(),
       channels: [],
       vodItems: [],
       epgPrograms: {}
-    });
+    };
 
-    let state = loadState();
-
-    function loadState() {
+    function loadPrefs() {
       try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-        const base = defaultState();
+        const base = defaultPrefs();
         return {
           ...base,
           ...raw,
@@ -329,12 +334,88 @@
           watchProgress: raw.watchProgress || {}
         };
       } catch {
-        return defaultState();
+        return defaultPrefs();
       }
     }
 
-    function saveState() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    function savePrefs() {
+      const payload = {
+        theme: state.theme,
+        epgMode: state.epgMode,
+        epgOffsetHours: state.epgOffsetHours,
+        useProxy: state.useProxy,
+        source: state.source,
+        hiddenGroups: state.hiddenGroups,
+        deletedGroups: state.deletedGroups,
+        favorites: state.favorites,
+        watchlist: state.watchlist,
+        watchProgress: state.watchProgress
+      };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch (e) {
+        console.warn("localStorage plein ou indisponible :", e);
+      }
+    }
+
+    function openMediaDb() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(DB_STORE)) {
+            db.createObjectStore(DB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveMediaToDb() {
+      const db = await openMediaDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, "readwrite");
+        const store = tx.objectStore(DB_STORE);
+        store.put(state.channels, "channels");
+        store.put(state.vodItems, "vodItems");
+        store.put(state.epgPrograms, "epgPrograms");
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function loadMediaFromDb() {
+      try {
+        const db = await openMediaDb();
+        const getKey = (key) => new Promise((resolve) => {
+          const req = db.transaction(DB_STORE, "readonly").objectStore(DB_STORE).get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        });
+        const [channels, vodItems, epgPrograms] = await Promise.all([
+          getKey("channels"),
+          getKey("vodItems"),
+          getKey("epgPrograms")
+        ]);
+        if (Array.isArray(channels)) state.channels = channels;
+        if (Array.isArray(vodItems)) state.vodItems = vodItems;
+        if (epgPrograms && typeof epgPrograms === "object") state.epgPrograms = epgPrograms;
+      } catch (e) {
+        console.warn("Lecture IndexedDB impossible :", e);
+      }
+    }
+
+    async function clearMediaDb() {
+      try {
+        const db = await openMediaDb();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(DB_STORE, "readwrite");
+          tx.objectStore(DB_STORE).clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch {}
     }
 
     function norm(str = "") {
@@ -372,7 +453,7 @@
       const k = norm(group);
       state.deletedGroups = state.deletedGroups.filter((x) => x !== k);
       if (!state.hiddenGroups.includes(k)) state.hiddenGroups.push(k);
-      saveState();
+      savePrefs();
       renderAll();
     }
 
@@ -388,7 +469,7 @@
       pendingDeleteKey = null;
       state.hiddenGroups = state.hiddenGroups.filter((x) => x !== k);
       if (!state.deletedGroups.includes(k)) state.deletedGroups.push(k);
-      saveState();
+      savePrefs();
       renderAll();
     }
 
@@ -396,13 +477,13 @@
       const k = norm(groupKey);
       state.hiddenGroups = state.hiddenGroups.filter((x) => x !== k);
       state.deletedGroups = state.deletedGroups.filter((x) => x !== k);
-      saveState();
+      savePrefs();
       renderAll();
     }
 
     function toggleTheme() {
       state.theme = state.theme === "dark" ? "light" : "dark";
-      saveState();
+      savePrefs();
       applyTheme();
     }
 
@@ -414,13 +495,13 @@
 
     function toggleEpgMode() {
       state.epgMode = state.epgMode === "custom" ? "playlist" : "custom";
-      saveState();
+      savePrefs();
       renderSettings();
     }
 
     function setEpgOffset(v) {
       state.epgOffsetHours = Number(v) || 0;
-      saveState();
+      savePrefs();
       renderAll();
     }
 
@@ -463,14 +544,13 @@
           const gNorm = norm(pending.group);
           const isVod = gNorm.includes("film") || gNorm.includes("vod") || gNorm.includes("série") || gNorm.includes("serie") || /\.(mkv|mp4|avi)$/i.test(url);
           if (isVod) {
-            const item = {
+            vodItems.push({
               id: `vod|${gNorm}|${norm(pending.name)}|${url}`,
               group: pending.group,
               title: pending.name,
               kind: (gNorm.includes("série") || gNorm.includes("serie") || /\bs\d{1,2}\s*e\d{1,2}\b/i.test(pending.name)) ? "series" : "movie",
               url
-            };
-            vodItems.push(item);
+            });
           } else {
             const { cleanId, key } = buildEpgKey(pending.name, pending.tvgId);
             channels.push({
@@ -533,7 +613,7 @@
         epgUrl: document.getElementById("epg-url").value.trim()
       };
       state.useProxy = document.getElementById("use-proxy").checked;
-      saveState();
+      savePrefs();
 
       const badge = document.getElementById("status-badge");
       badge.textContent = "Sync...";
@@ -545,10 +625,12 @@
           m3uText = await fileInput.files[0].text();
         } else if (state.source.m3uUrl) {
           const res = await fetch(proxiedUrl(state.source.m3uUrl));
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
           m3uText = await res.text();
         } else if (state.source.xtHost && state.source.xtUser && state.source.xtPass) {
           const url = `${state.source.xtHost.replace(/\/$/, "")}/get.php?username=${encodeURIComponent(state.source.xtUser)}&password=${encodeURIComponent(state.source.xtPass)}&type=m3u_plus`;
           const res = await fetch(proxiedUrl(url));
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
           m3uText = await res.text();
         }
         if (m3uText) {
@@ -559,11 +641,16 @@
 
         const epgUrl = state.epgMode === "custom" && state.source.epgUrl ? state.source.epgUrl : "";
         if (epgUrl) {
-          const epgRes = await fetch(proxiedUrl(epgUrl));
-          state.epgPrograms = parseXmltv(await epgRes.text());
+          try {
+            const epgRes = await fetch(proxiedUrl(epgUrl));
+            if (epgRes.ok) state.epgPrograms = parseXmltv(await epgRes.text());
+          } catch (epgErr) {
+            console.warn("EPG non chargé :", epgErr);
+          }
         }
-        saveState();
-        badge.textContent = "Synchronisé";
+
+        await saveMediaToDb();
+        badge.textContent = `OK (${state.channels.length} TV)`;
         switchView("live");
       } catch (e) {
         badge.textContent = "Erreur sync";
@@ -571,7 +658,7 @@
       }
     }
 
-    function loadDemoData() {
+    async function loadDemoData() {
       state.channels = [
         { id: "ch1", group: "FR| FRANCE SPORT", name: "FR| BEIN SPORTS 1 4K", epgKey: "bein sports 1", url: "" },
         { id: "ch2", group: "FR| FRANCE SPORT", name: "FR| BEIN SPORTS 1 FHD", epgKey: "bein sports 1", url: "" },
@@ -588,7 +675,7 @@
         { id: "vod2", group: "FR| SÉRIES", title: "Série Démo S01E02", kind: "series", durationSec: 2700, url: "" },
         { id: "vod3", group: "SP| PELICULAS", title: "Pelicula SP", kind: "movie", durationSec: 5400, url: "" }
       ];
-      saveState();
+      await saveMediaToDb();
       switchView("live");
     }
 
@@ -625,7 +712,7 @@
         }
         video.ontimeupdate = () => {
           state.watchProgress[vodObj.id] = { positionSec: Math.floor(video.currentTime), durationSec: Math.floor(video.duration || 0) };
-          saveState();
+          savePrefs();
         };
       } else {
         document.getElementById("vod-resume-box").classList.add("hidden");
@@ -649,7 +736,7 @@
       } else {
         state.favorites.push(id);
       }
-      saveState();
+      savePrefs();
       updateFavButton();
       renderAll();
     }
@@ -753,7 +840,7 @@
 
       const now = Date.now();
       container.innerHTML = "";
-      list.forEach((ch) => {
+      list.slice(0, 250).forEach((ch) => {
         const prog = state.epgPrograms[ch.epgKey];
         const pct = prog && prog.stop > prog.start ? Math.min(100, Math.max(0, ((now - prog.start) / (prog.stop - prog.start)) * 100)) : 0;
         const btn = document.createElement("button");
@@ -790,7 +877,7 @@
         container.innerHTML = `<div class="panel"><p class="muted">Aucun élément dans cette vue.</p></div>`;
         return;
       }
-      list.forEach((v) => {
+      list.slice(0, 250).forEach((v) => {
         const inWatch = state.watchlist.includes(v.id);
         const prog = state.watchProgress[v.id];
         const row = document.createElement("div");
@@ -852,7 +939,7 @@
     function toggleWatchlist(id) {
       if (state.watchlist.includes(id)) state.watchlist = state.watchlist.filter((x) => x !== id);
       else state.watchlist.push(id);
-      saveState();
+      savePrefs();
       renderVod();
     }
 
@@ -909,12 +996,13 @@
       navigator.clipboard?.writeText(payload).then(() => alert("Config JSON copiée !"));
     }
 
-    function resetSourceOnly() {
-      state.source = defaultState().source;
+    async function resetSourceOnly() {
+      state.source = defaultPrefs().source;
       state.channels = [];
       state.vodItems = [];
       state.epgPrograms = {};
-      saveState();
+      savePrefs();
+      await clearMediaDb();
       renderAll();
     }
 
@@ -941,11 +1029,16 @@
     document.getElementById("xt-pass").value = state.source.xtPass || "";
     document.getElementById("m3u-url").value = state.source.m3uUrl || "";
     document.getElementById("epg-url").value = state.source.epgUrl || "";
-    document.getElementById("use-proxy").checked = state.useProxy !== false;
+    document.getElementById("use-proxy").checked = Boolean(state.useProxy);
 
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
     checkVersion();
-    renderAll();
+    loadMediaFromDb().then(() => {
+      if (state.channels.length) {
+        document.getElementById("status-badge").textContent = `OK (${state.channels.length} TV)`;
+      }
+      renderAll();
+    });
   </script>
 </body>
 </html>
