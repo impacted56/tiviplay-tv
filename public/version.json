@@ -1,6 +1,24 @@
 {
-  "uiVersion": "1.0.0",
-  "apkVersion": "1.0.0",
-  "apkUrl": "",
-  "notes": "Version initiale de test"
+  "name": "TiviPlay",
+  "short_name": "TiviPlay",
+  "description": "Lecteur IPTV privé TV et mobile avec EPG XMLTV FR prioritaire",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f1117",
+  "theme_color": "#0f1117",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }
